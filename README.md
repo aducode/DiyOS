@@ -56,19 +56,22 @@ sudo apt install -y build-essential nasm gcc-i686-linux-gnu binutils-i686-linux-
 
 ---
 
-### 3. 启动后的交互与操作
+### 3. 启动后的交互与内置 Mini-Shell 命令
 
 执行 `make run` 启动后：
-1. **首次启动**会自动检测并格式化硬盘主分区为 TortoiseFS，随后创建 `/dev/tty0~2`、`/dev/floppy`、`/root`，进入交互提示符 `$`。
-2. **在 QEMU 窗口内**：
-   - 直接输入任意文本并回车，会回显 `>你输入的内容`；
+1. **首次启动**会自动检测并格式化硬盘主分区为 TortoiseFS，随后创建 `/dev/tty0~2`、`/dev/floppy`、`/root`，进入内置 Mini-Shell 提示符 `diyos:/root$ `。
+2. **内置 Shell 命令一览**（支持相对路径、`.`、`..` 与绝对路径）：
+   - 目录与导航：`help`、`ls [path]`（别名 `dir`）、`pwd`、`cd [path]`、`mkdir <path>`、`rmdir <path>`
+   - 文件操作：`touch <path>`、`write <path> <text...>`、`cat <path>`、`rm <path>`、`mv <old> <new>`、`stat <path>`
+   - 系统与测试：`echo [text...]`、`sleep <ms>`、`ticks`、`pid`、`ps`、`clear`
+   - **正常关机退出**：`poweroff` / `shutdown` / `exit` / `quit`（通过 ACPI 端口 `0x604`/`0xB004`/`0x4004` 触发 QEMU/Bochs/VirtualBox 断电退出）
+3. **控制台快捷键与串口**：
    - `Ctrl + F1` / `Ctrl + F2` / `Ctrl + F3`：切换 3 个虚拟控制台（`tty0`~`tty2`）；
-   - `Shift + ↑` / `Shift + ↓`：上下滚屏。
-3. **在终端内**：
-   - `tty0` 输出以及内核 `panic` / 异常信息会同步输出到当前终端（COM1 串口）；
-   - 退出 QEMU：直接关闭 QEMU 图形窗口，或在终端按 **`Ctrl + A` 再按 `X`**。
+   - `Shift + ↑` / `Shift + ↓`：上下滚屏；
+   - `tty0` 输出以及内核 `panic` / 异常信息会同步镜像到当前终端（COM1 串口）；
+   - 也可直接关 QEMU 窗口或在终端按 **`Ctrl + A` 再按 `X`** 退出。
 4. **磁盘持久化**：
-   - 再次执行 `make run` 会复用已有的 `80m.img`（不会重复格式化）；
+   - 再次执行 `make run` 会复用已有的 `80m.img`（你在 `write`/`mkdir` 中创建的文件重启后仍在）；
    - 若想重置为全新空盘，执行 `make cleanall && make run`。
 
 ---

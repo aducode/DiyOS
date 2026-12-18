@@ -119,9 +119,9 @@ void tty_dev_write(struct tty *p_tty)
 			p_tty->p_inbuf_tail = p_tty->in_buf;
 		}
 		p_tty->inbuf_count --;
-		if(p_tty->tty_left_count){
-			//如果用户进程想读取多个字符
-			if(ch >= ' ' && ch <= '~'){
+		if(p_tty->tty_left_count || (p_tty->tty_req_pid && (ch == '\n' || ch == '\b'))){
+			//如果用户进程正在等待输入
+			if(ch >= ' ' && ch <= '~' && p_tty->tty_left_count){
 				//可打印字符
 				out_char(p_tty->p_console, ch);
 				void *p = p_tty->tty_req_buf + p_tty->tty_trans_count;
@@ -133,15 +133,16 @@ void tty_dev_write(struct tty *p_tty)
 				out_char(p_tty->p_console, ch);
 				p_tty->tty_trans_count --;
 				p_tty->tty_left_count ++;
-			} else if(ch == '\n'/* || p_tty->tty_left_count == 0*/){
-				//如果遇到换行 或  left count为0
+			} else if(ch == '\n'){
+				//遇到换行提交本次输入
 				out_char(p_tty->p_console, '\n');
 				struct message msg;
 				msg.type = RESUME_PROC;
 				msg.PID = p_tty->tty_req_pid;
 				msg.CNT = p_tty->tty_trans_count;
-				send_recv(SEND, p_tty->tty_caller, &msg);
+				p_tty->tty_req_pid = 0;
 				p_tty->tty_left_count = 0;
+				send_recv(SEND, p_tty->tty_caller, &msg);
 			}
 		}
 	}

@@ -21,6 +21,8 @@ REQUIRED_MARKERS = [
     "[3]TEST FORK/EXIT SUCCESS!!",
     "[4]TEST MULTI-FORK SUCCESS!!",
     "[5]TEST SLEEP SUCCESS!!",
+    "[6]TEST SHELL/SYS SUCCESS!!",
+    "DiyOS powering off...",
 ]
 
 SLEEP_BEGIN_MARKER = "[SLEEP_TEST_BEGIN]"
@@ -88,19 +90,30 @@ def main() -> int:
                 return 1
 
             if all(m in output for m in REQUIRED_MARKERS):
+                # Wait briefly for QEMU to self-exit via ACPI poweroff
+                try:
+                    proc.wait(timeout=3)
+                except subprocess.TimeoutExpired:
+                    pass
                 break
     finally:
-        proc.terminate()
-        try:
-            proc.wait(timeout=3)
-        except subprocess.TimeoutExpired:
-            proc.kill()
+        clean_poweroff = proc.poll() == 0
+        if proc.poll() is None:
+            proc.terminate()
+            try:
+                proc.wait(timeout=3)
+            except subprocess.TimeoutExpired:
+                proc.kill()
 
     print("\n--- Test Summary ---")
     missing = [m for m in REQUIRED_MARKERS if m not in output]
     if missing:
         print(f"[test] FAIL: missing markers: {missing}")
         return 1
+    if not clean_poweroff:
+        print(f"[test] FAIL: QEMU did not cleanly poweroff (rc={proc.returncode})")
+        return 1
+    print("[test] ACPI poweroff verified: QEMU exited cleanly with rc=0")
 
     if sleep_t0 is not None and sleep_t1 is not None:
         elapsed = sleep_t1 - sleep_t0

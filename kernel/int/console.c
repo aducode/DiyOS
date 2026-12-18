@@ -53,12 +53,29 @@ int is_current_console(struct console *p_console)
  */
 void out_char(struct console *p_console, char ch)
 {
-	if (p_console == &console_table[0]) {
+	if (p_console == &console_table[0] && ch != '\f') {
 		serial_putc(ch);
 	}
 	//u8 *p_vmem = (u8*)(V_MEM_BASE + p_console->cursor * 2);
 	u8 * p_vmem;
 	switch(ch){
+		case '\f': {
+			unsigned int idx;
+			for (idx = 0; idx < p_console->v_mem_limit; idx++) {
+				p_vmem = (u8*)(V_MEM_BASE + (p_console->original_addr + idx) * 2);
+				*p_vmem = ' ';
+				*(p_vmem + 1) = DEFAULT_CHAR_COLOR;
+			}
+			p_console->current_start_addr = p_console->original_addr;
+			p_console->cursor = p_console->original_addr;
+			if (p_console == &console_table[0]) {
+				const char *clr = "\033[2J\033[H";
+				while (*clr) {
+					serial_putc(*clr++);
+				}
+			}
+			break;
+		}
 		case '\n':
 			if(p_console->cursor<p_console->original_addr + p_console->v_mem_limit-SCR_WIDTH){
 				//*p_vmem = ' ';

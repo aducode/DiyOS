@@ -7,6 +7,58 @@
 #include "stdio.h"
 #include "clock.h"
 #include "proc_queue.h"
+#include "getpid.h"
+#include "klib.h"
+
+static void do_poweroff(void)
+{
+	const char *bochs_cmd = "Shutdown";
+	printk("DiyOS powering off...\n");
+	_disable_int();
+	/* QEMU PIIX4 ACPI S5 poweroff (default pc/i440fx machine) */
+	_out_word(0x604, 0x2000);
+	/* Bochs / older QEMU ACPI shutdown */
+	_out_word(0xB004, 0x2000);
+	/* VirtualBox ACPI shutdown */
+	_out_word(0x4004, 0x3400);
+	/* Legacy Bochs port 0x8900 shutdown */
+	while (*bochs_cmd) {
+		_out_byte(0x8900, (u8)(*bochs_cmd++));
+	}
+	while (1) {
+		/* Fallback halt loop on bare metal without ACPI */
+	}
+}
+
+static int do_get_procs(struct message *msg)
+{
+	struct proc_info list[MAX_PROCESS_COUNT];
+	int max_cnt = msg->CNT;
+	if (max_cnt <= 0) {
+		return 0;
+	}
+	if (max_cnt > MAX_PROCESS_COUNT) {
+		max_cnt = MAX_PROCESS_COUNT;
+	}
+	int count = 0;
+	int i;
+	for (i = 0; i < MAX_PROCESS_COUNT && count < max_cnt; i++) {
+		if (proc_table[i].p_flags == FREE_SLOT) {
+			continue;
+		}
+		list[count].pid = i;
+		list[count].parent = proc_table[i].p_parent;
+		list[count].flags = proc_table[i].p_flags;
+		list[count].priority = proc_table[i].priority;
+		list[count].ticks = proc_table[i].ticks;
+		strcpy(list[count].name, proc_table[i].name);
+		count++;
+	}
+	if (count > 0) {
+		memcpy(va2la(msg->source, msg->BUF), va2la(TASK_SYS, list), count * (int)sizeof(struct proc_info));
+	}
+	return count;
+}
 
 static void wake_expired_sleepers(void)
 {
@@ -59,6 +111,14 @@ void task_sys()
 				msg.type = SYSCALL_RET;
 				msg.PID = src;
 				send_recv(SEND, src, &msg);
+				break;
+			case GET_PROCS:
+				msg.RETVAL = (u64)do_get_procs(&msg);
+				msg.type = SYSCALL_RET;
+				send_recv(SEND, src, &msg);
+				break;
+			case POWEROFF:
+				do_poweroff();
 				break;
 			case PSLEEP: {
 				long long now = read_ticks();

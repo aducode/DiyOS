@@ -104,6 +104,8 @@ enum msgtype {
 	GET_TICKS, 			/*获取当前系统ticket*/
 	GET_PID,			/*获取当前进程PID*/
 	PSLEEP,				/*进程睡眠*/
+	GET_PROCS,			/*获取进程列表*/
+	POWEROFF,			/*关机断电（QEMU/Bochs ACPI）*/
 	//FS
 	OPEN,				/*打开文件*/
 	CLOSE,				/*关闭文件句柄*/
@@ -117,6 +119,7 @@ enum msgtype {
 	MKDIR,				/*创建空目录，非递归*/
 	RMDIR,				/*删除空目录(目录项含除了. ..之外项时报错)*/
 	CHDIR,				/*修改进程所在目录*/
+	LISTDIR,			/*列举目录项*/
 	MOUNT,				/*挂载文件系统*/								/*未实现*/
 	UNMOUNT,			/*卸载文件系统*/								/*未实现*/
 	//FS & TTY

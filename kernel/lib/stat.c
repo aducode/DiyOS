@@ -77,3 +77,17 @@ extern int chdir(const char *pathname)
 	assert(msg.type == SYSCALL_RET);
 	return msg.RETVAL;
 }
+
+int listdir(const char *pathname, struct dirent_info *buf, int max_cnt)
+{
+	struct message msg;
+	reset_msg(&msg);
+	msg.type = LISTDIR;
+	msg.PATHNAME = (void*)pathname;
+	msg.NAME_LEN = strlen(pathname);
+	msg.BUF = (void*)buf;
+	msg.CNT = max_cnt;
+	send_recv(BOTH, TASK_FS, &msg);
+	assert(msg.type == SYSCALL_RET);
+	return (int)msg.RETVAL;
+}

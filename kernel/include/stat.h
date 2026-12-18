@@ -49,4 +49,25 @@ extern int mkdir(const char *pathname);
  * @return 0 if success
  */
 extern int chdir(const char *pathname);
+
+/**
+ * @struct dirent_info
+ * @brief 目录列举返回的单条目录项信息
+ */
+struct dirent_info {
+	int  inode_nr;
+	u32  mode;
+	u32  size;
+	char name[16];
+};
+
+/**
+ * @function listdir
+ * @brief 列举指定目录下的所有条目
+ * @param pathname 目录绝对路径
+ * @param buf      输出数组
+ * @param max_cnt  buf 最多容纳的条目数
+ * @return 实际条目数，失败返回 -1
+ */
+extern int listdir(const char *pathname, struct dirent_info *buf, int max_cnt);
 #endif

@@ -51,6 +51,7 @@ static int do_rename(struct message *p_msg);
 static int do_mkdir(struct message *p_msg);
 static int do_rmdir(struct message *p_msg);
 static int do_chdir(struct message *p_msg);
+static int do_listdir(struct message *p_msg);
 /** 挂载操作 **/
 static int do_mount(struct message *p_msg);
 static int do_unmount(struct message *p_msg);
@@ -121,6 +122,10 @@ void task_fs()
 			case CHDIR:
 				//修改进程所在目录
 				msg.RETVAL = do_chdir(&msg);			//不需要适配fat12
+				break;
+			case LISTDIR:
+				//列举目录项
+				msg.RETVAL = do_listdir(&msg);
 				break;
 			case MOUNT:
 				//挂载文件系统
@@ -625,8 +630,6 @@ int do_unlink(struct message *p_msg)
 	// 这里为了判断的统一，采用以下形式
 	if(inode_nr == INVALID_INODE || inode_nr == INVALID_PATH){
 		//file not found
-		printk("FS::do_unlink():: search_file() return invalid inode: %s\n", pathname);
-		//return -1;
 		goto label_fail;
 	}
 	pin = get_afs(dir_inode)->get_inode(dir_inode, inode_nr);
@@ -1054,7 +1057,6 @@ int do_stat(struct message *p_msg)
 	//if(inode_idx == INVALID_INODE || dir_inode == 0){
 	if(inode_idx == INVALID_INODE || inode_idx == INVALID_PATH){
 		//file not found
-		printk("FS::do_stat():: search_file() return invalid inode: %s\n", pathname);
 		ret = -1;
 		goto label_clear_inode;
 	}
@@ -1284,6 +1286,85 @@ int do_unmount(struct message *p_msg)
 	//清理pinode
 	CLEAR_INODE(dir_inode, pinode);
 	return 0;
+label_fail:
+	CLEAR_INODE(dir_inode, pinode);
+	return -1;
+}
+
+/**
+ * @function do_listdir
+ * @brief 列举指定目录下的所有有效目录项
+ */
+int do_listdir(struct message *p_msg)
+{
+	char pathname[MAX_PATH];
+	int src = p_msg->source;
+	int name_len = p_msg->NAME_LEN;
+	int max_cnt = p_msg->CNT;
+	if (name_len <= 0 || name_len >= MAX_PATH || max_cnt <= 0) {
+		return -1;
+	}
+	memcpy((void*)va2la(TASK_FS, pathname), (void*)va2la(src, p_msg->PATHNAME), name_len);
+	pathname[name_len] = 0;
+
+	char filename[MAX_PATH];
+	struct inode *dir_inode = 0;
+	struct inode *pinode = 0;
+	int inode_idx = search_file(pathname, filename, &dir_inode);
+	if (inode_idx == INVALID_INODE || inode_idx == INVALID_PATH) {
+		goto label_fail;
+	}
+	pinode = get_afs(dir_inode)->get_inode(dir_inode, inode_idx);
+	if (!pinode || pinode->i_mode != I_DIRECTORY) {
+		goto label_fail;
+	}
+
+	int per_sect = SECTOR_SIZE / (int)DIR_ENTRY_SIZE;
+	int total_entries = (int)(pinode->i_size / DIR_ENTRY_SIZE);
+	int total_blocks = (int)((pinode->i_size + SECTOR_SIZE - 1) / SECTOR_SIZE);
+	int out_count = 0;
+	struct dir_entry sect_entries[SECTOR_SIZE / sizeof(struct dir_entry)];
+	struct dirent_info *user_dst = (struct dirent_info *)va2la(src, p_msg->BUF);
+	int b, j;
+	int remaining = total_entries;
+
+	for (b = 0; b < total_blocks && out_count < max_cnt && remaining > 0; b++) {
+		READ_SECT(pinode->i_dev, pinode->i_start_sect + b);
+		memcpy(sect_entries, fsbuf, SECTOR_SIZE);
+		int step = min(per_sect, remaining);
+		for (j = 0; j < step && out_count < max_cnt; j++) {
+			if (sect_entries[j].inode_idx == INVALID_INODE) {
+				continue;
+			}
+			struct dirent_info item;
+			memset(&item, 0, sizeof(item));
+			item.inode_nr = sect_entries[j].inode_idx;
+			int nlen = strlen(sect_entries[j].name);
+			if (nlen >= (int)sizeof(item.name)) {
+				nlen = (int)sizeof(item.name) - 1;
+			}
+			memcpy(item.name, sect_entries[j].name, nlen);
+			item.name[nlen] = 0;
+
+			if (strcmp(item.name, ".") == 0 || strcmp(item.name, "..") == 0) {
+				item.mode = I_DIRECTORY;
+				item.size = 0;
+			} else {
+				struct inode *child = get_afs(pinode)->get_inode(pinode, item.inode_nr);
+				if (child) {
+					item.mode = child->i_mode;
+					item.size = child->i_size;
+					child->i_cnt--;
+				}
+			}
+			memcpy((void*)(user_dst + out_count), (void*)va2la(TASK_FS, &item), sizeof(struct dirent_info));
+			out_count++;
+		}
+		remaining -= step;
+	}
+
+	CLEAR_INODE(dir_inode, pinode);
+	return out_count;
 label_fail:
 	CLEAR_INODE(dir_inode, pinode);
 	return -1;

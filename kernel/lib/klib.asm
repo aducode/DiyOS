@@ -12,6 +12,7 @@ global _clean
 ;对c语言不能直接操作的一些汇编指令的封装
 global _hlt		;void _hlt(); 在ring1以上级别调用的时候会出现GP异常，非内核级慎用
 global _out_byte
+global _out_word
 global _in_byte
 global _port_read
 global _port_write
@@ -33,6 +34,15 @@ _out_byte:
 	nop
 	nop	;一点延迟
 	nop	; 原来两个nop，在操作磁盘时会造成死锁，所以多加了一个;_in_byte有影响，所以这里只需要2个
+	ret
+
+;void _out_word(u16 port, u16 value)
+_out_word:
+	mov edx, [esp + 4]	;port
+	mov eax, [esp + 8]	;value
+	out dx, ax
+	nop
+	nop
 	ret
 
 

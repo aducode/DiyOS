@@ -682,7 +682,7 @@ int get_inode_num_from_dir(struct inode *parent,  const char * filename)
 	struct dir_entry *pde;
 	int dir_entry_count_per_sect = SECTOR_SIZE/DIR_ENTRY_SIZE;
 	int dir_entry_count = parent->i_size/DIR_ENTRY_SIZE;
-	int dir_entry_blocks_count = parent->i_size/SECTOR_SIZE + parent->i_size%SECTOR_SIZE==0?0:1;
+	int dir_entry_blocks_count = (parent->i_size + SECTOR_SIZE - 1) / SECTOR_SIZE;
 	for(i=0;i<dir_entry_blocks_count;i++){ 
 		READ_SECT(parent->i_dev, parent->i_start_sect + i);
 		pde=(struct dir_entry*)fsbuf;
@@ -702,17 +702,20 @@ int do_rdwt(int fd, int src_pid, int io_type, struct inode *pin, void * buf, int
 {
 	int pos_end;
 	if(io_type == DEV_READ){
-		pos_end = min(pos+len, pin->i_size);
+		pos_end = min(pos+len, (int)pin->i_size);
 	} else {
-		pos_end = min(pos+len, pin->i_sects_count * SECTOR_SIZE);
+		pos_end = min(pos+len, (int)(pin->i_sects_count * SECTOR_SIZE));
+	}
+	if (pos >= pos_end) {
+		return 0;
 	}
 	
 	int off = pos % SECTOR_SIZE;
 	int rw_sect_min = pin->i_start_sect + (pos>>SECTOR_SIZE_SHIFT);
-	int rw_sect_max = pin->i_start_sect + (pos_end>>SECTOR_SIZE_SHIFT);
+	int rw_sect_max = pin->i_start_sect + ((pos_end - 1)>>SECTOR_SIZE_SHIFT);
 	int chunk = min(rw_sect_max - rw_sect_min + 1, FSBUF_SIZE >> SECTOR_SIZE_SHIFT);
 	int bytes_rw = 0;
-	int bytes_left = len;
+	int bytes_left = pos_end - pos;
 	int i;
 	struct process *pcaller = proc_table+ src_pid;
 	for(i=rw_sect_min;i<=rw_sect_max;i+=chunk){
