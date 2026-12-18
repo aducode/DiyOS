@@ -1,14 +1,18 @@
-# display_library:x11
-megs:32
-romimage:file=/usr/local/share/bochs/BIOS-bochs-latest
-#vgaromimage:file=/usr/share/bochs/vgabios-cirrus.bin-1.13.0
-floppya:1_44=a.img, status=inserted
-#hd
-ata0:enabled=1,ioaddr1=0x1f0,ioaddr2=0x3f0,irq=14
-ata0-master:type=disk, path=80m.img,mode=flat,cylinders=162,heads=16,spt=63,translation=none,status=inserted
+# Bochs configuration for DiyOS
+# Note: 'clock: sync=realtime' fixes Issue #1 (virtual PIT running ~5x faster than wall clock)
 
-boot:a
-log:bochsout.txt
-mouse:enabled=0
-keyboard:keymap=/usr/local/share/bochs/keymaps/x11-pc-us.map
-#ketboard_mapping:enabled=1, map=/usr/share/bochs/keymaps/sdl-pc-us.map
+megs: 32
+clock: sync=realtime, time0=local
+cpu: count=1, ips=10000000, reset_on_triple_fault=1, ignore_bad_msrs=1
+
+romimage: file=/usr/local/share/bochs/BIOS-bochs-latest
+vgaromimage: file=/usr/local/share/bochs/VGABIOS-lgpl-latest
+
+floppya: 1_44=a.img, status=inserted
+ata0: enabled=1, ioaddr1=0x1f0, ioaddr2=0x3f0, irq=14
+ata0-master: type=disk, path=80m.img, mode=flat, cylinders=162, heads=16, spt=63, translation=none, status=inserted
+
+boot: a
+log: bochsout.txt
+mouse: enabled=0
+com1: enabled=1, mode=file, dev=serial.log

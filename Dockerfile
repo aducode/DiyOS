@@ -1,12 +1,23 @@
-#FROM ubuntu:18.04
-# FROM dorowu/ubuntu-desktop-lxde-vnc:bionic
-FROM dorowu/ubuntu-desktop-lxde-vnc:focal
-RUN sed -i 's#mirror://mirrors.ubuntu.com/mirrors.txt#https://mirrors.aliyun.com/ubuntu/#' /etc/apt/sources.list
-RUN apt update && apt install -y git cmake nasm libc6-dev-i386 build-essential xorg-dev
-WORKDIR /root/workspace
-RUN wget -q  http://bochs.sourceforge.net/svn-snapshot/bochs-20201008.tar.gz
-RUN tar zxvf bochs-20201008.tar.gz
-WORKDIR /root/workspace/bochs-20201008
-RUN ./configure --enable-debugger --enable-disasm && make && make install
-RUN ln -snf /usr/share/zoneinfo/Asia/Shanghai /etc/localtime && echo "Asia/Shanghai" > /etc/timezone && apt-get install -y tzdata
-ENTRYPOINT ["/bin/bash"]
+# Multi-arch cross-platform dev image for DiyOS (works natively on amd64 and arm64)
+FROM ubuntu:24.04
+
+ENV DEBIAN_FRONTEND=noninteractive
+ENV TZ=Asia/Shanghai
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        build-essential \
+        make \
+        nasm \
+        gcc-i686-linux-gnu \
+        binutils-i686-linux-gnu \
+        python3 \
+        qemu-system-x86 \
+        gdb \
+        git \
+        tzdata \
+    && ln -snf /usr/share/zoneinfo/$TZ /etc/localtime \
+    && echo $TZ > /etc/timezone \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /workspace
+CMD ["/bin/bash"]

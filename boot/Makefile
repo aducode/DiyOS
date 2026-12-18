@@ -1,20 +1,20 @@
-#编译boot.asm loader.asm
-.PHONY:clean all
+# 编译 boot.asm 和 loader.asm
+include ../scripts/toolchain.mk
 
-BOOT=boot
-LOADER=loader
-#KERNEL=kernel
+.PHONY: clean all
 
+BOOT   := boot
+LOADER := loader
 
-ASM = nasm -I include/
+ASMFLAGS := -I include/
 
-all:$(BOOT).bin $(LOADER).bin
+all: $(BOOT).bin $(LOADER).bin
 
-$(BOOT).bin:$(BOOT).asm
-	$(ASM) $(BOOT).asm -o $(BOOT).bin
-$(LOADER).bin:$(LOADER).asm
-	$(ASM) $(LOADER).asm -o $(LOADER).bin
-#$(KERNEL).bin:$(KERNEL).asm
-#	$(ASM) $(KERNEL).asm -o $(KERNEL).bin
+$(BOOT).bin: $(BOOT).asm include/fat12hdr.inc include/memmap.inc include/lib16.inc
+	$(ASM) $(ASMFLAGS) $(BOOT).asm -o $(BOOT).bin
+
+$(LOADER).bin: $(LOADER).asm include/fat12hdr.inc include/memmap.inc include/pm.inc include/lib16.inc include/lib32.inc
+	$(ASM) $(ASMFLAGS) $(LOADER).asm -o $(LOADER).bin
+
 clean:
-	-@rm  *.bin
+	-rm -f *.bin

@@ -1,71 +1,100 @@
-# 自己动手自作一个操作系统
-### Usage
-基于Docker搭建开发环境
+# DiyOS — 自己动手制作的 32 位 x86 微内核操作系统
+
+参考《Orange'S：一个操作系统的实现》与《30 天自制操作系统》实现的微内核操作系统。
+
+已改造为**跨平台编译与运行**（支持 macOS Apple Silicon / Intel、Linux x86_64 / arm64、Windows WSL2 及多架构 Docker），摆脱了原有的 `bximage`、`mount -o loop`（需 `sudo`）、`fdisk` 及 Linux 宿主机 `<elf.h>` 依赖。
+
+---
+
+## 快速开始（跨平台编译与运行）
+
+### 1. 安装依赖
+
+- **macOS（Apple Silicon / Intel）**：
+  ```bash
+  brew install nasm i686-elf-binutils i686-elf-gcc qemu
+  ```
+  > 也可只安装 `nasm i686-elf-binutils qemu`，Makefile 会自动回退到系统内置的 `clang --target=i386-elf` 编译内核。
+
+- **Ubuntu / Debian（x86_64）**：
+  ```bash
+  sudo apt update && sudo apt install -y build-essential nasm gcc-multilib qemu-system-x86 python3
+  ```
+
+- **Ubuntu / Debian（ARM64，如树莓派 / ARM 云主机）**：
+  ```bash
+  sudo apt update && sudo apt install -y build-essential nasm gcc-i686-linux-gnu binutils-i686-linux-gnu qemu-system-x86 python3
+  ```
+
+- **Windows**：
+  - 推荐使用 **WSL2 (Ubuntu)**，按上面的 Ubuntu 命令安装依赖；
+  - 或直接使用下方的 **Docker** 方式。
+
+### 2. 编译、运行与测试
+
 ```bash
-cd DiyOS
-chmod +x build_env.sh start_env.sh stop_env.sh
-# step 1. build env
-./build_env.sh
-# step2. start env
-./start_env.sh
-# step3. open chrome and visit http://127.0.0.1:6080
-# step4. open terminal
-cd /root/workspace/DiyOS
-make
+# 1. 编译 boot / loader / kernel，并无 sudo 自动生成 FAT12 软盘 a.img 与 MBR 硬盘 80m.img
+make build
+
+# 2. 在 QEMU 中启动（图形窗口 + 串口输出同步镜像到当前终端）
+make run
+
+# 3. 运行无头自动化内核自测（FS / 目录 / fork+exit / 5 进程并发 fork / sleep 实时计时）
+make test
+
+# 4. 使用 GDB 远程调试（QEMU 在 :1234 暂停等待）
+make debug-qemu
+# 另一终端执行：gdb -ex "target remote :1234"
+
+# 5. 如仍需使用 Bochs（已修复 clock: sync=realtime）
+make run-bochs
+
+# 清理构建产物（cleanall 会同时删除 80m.img）
+make clean
+make cleanall
 ```
-### 说明
-* 参考《Orange's一个操作系统的实现》、《30天自制操作系统》
 
-* 这个操作系统目前只能通过软盘引导，同时为了方便编程，使用fat12格式化的软盘（fat文件系统头部信息已经写入boot.asm中），使用mount -o loop,rw a.img /xxx可以挂在，并且将其他程序写入软盘；相对的，linux 加载0扇区bootsec后，接着用bootsec加载1-4扇区的setup程序，setup继续引导剩余的全部扇区到内存，但是这样写入组织好的多个文件到软盘操作起来不是很方便，所以这里借用fat12格式的文件系统。
+> 可通过 `make CROSS_COMPILE=i686-elf- build` 手动指定交叉编译前缀。
 
-* 为了方便使用c语言，系统内核和未来的应用程序均使用ELF格式的可执行文件，这样就可以在Linux中编写程序。
+### 3. Docker 跨平台方式（原生支持 `amd64` 与 `arm64`）
 
-* 运行环境：bochs release 2.6.7
-* bochs调试断点：1.0x7c00 boot.bin入口地址；2.0x90100 loader.bin入口地址；3.0x400 kernel.bin入口地址
+```bash
+chmod +x build_env.sh start_env.sh stop_env.sh
+# 构建镜像（基于 ubuntu:24.04 + gcc-i686-linux-gnu + qemu-system-x86）
+./build_env.sh
 
-### kernel架构图
+# 一键在容器内跑全套内核测试
+make docker-test
 
-![img](http://aducode.github.io/images/2015-09-02/kernel.png)
+# 或进入交互式开发容器（当前目录挂载到 /workspace）
+./start_env.sh
+```
 
-###文件系统结构图
+---
 
-![img](http://aducode.github.io/images/2015-09-02/fs.png)
+## 架构与内存布局
 
-### 目前进度:
+- **引导方式**：软盘 FAT12（`a.img`）引导 `boot.bin`（`0x7C00`）→ 加载 `loader.bin`（`0x90100`）→ 读取 E820 内存图、进入 32 位保护模式并开启分页 → 按 ELF `PT_LOAD` 加载 `kernel.bin`（入口 `0x0400`）并清零 `.bss`。
+- **物理内存规划**：
+  - `0x000400` ~ `~0x050000`：内核 `.text` / `.rodata` / `.data` / `.bss`
+  - `0x070000`：临时保留的原始 `kernel.bin` ELF 映像（供 `get_kernel_map()` 计算 `INIT` 段界限）
+  - `0x100000` ~ `0x109000`：页目录与恒等映射页表
+  - `0x200000`：Boot 参数块（物理内存大小、内核地址、硬盘数量）
+  - `0x600000` ~ `0x6FFFFF`：文件系统缓冲区 `fsbuf`（1MB）
+  - `0xA00000` 以上：用户进程映像区（每进程 1MB，避免与 `fsbuf` 冲突）
+- **微内核进程**：
+  - Ring 1 系统任务：`TASK_SYS`（系统时钟与睡眠唤醒）、`TASK_TTY`（终端与键盘）、`TASK_HD`（IDE 硬盘驱动）、`TASK_FLOPPY`（软盘驱动）、`TASK_FS`（抽象文件系统 + TortoiseFS）、`TASK_MM`（内存与 `fork`/`exit`/`wait`）、`EMPTY`（空闲任务）。
+  - Ring 3 用户进程：`INIT` 及由其 `fork` 出的子进程。
+- **串口镜像**：console 0 及内核 panic / CPU 异常信息同步镜像到 `COM1 (0x3F8)`，支持无图形界面的终端自动化调试与测试。
 
-1. boot loader完成;
-2. 微内核架构kernel，主要处理进程调度;
-3. 自定义系统中断函数sendrecv，用于进程间消息通信;
-4. 屏幕输出，完成用户级别输出（printf）;
-5. 键盘输入;
-6. 简单的文件系统，文件操作接口open close read write等;
-7. 内存管理，fork进程;
-8. tty设备归入文件系统，由文件系统接口统一管理;
-9. 支持创建目录，树形文件系统;
-10. 文件重命名、目录操作(创建目录、删除空目录);
-11. 进程运行时目录,chdir;
-12. 一些测试用例;
-13. 共用数据结构hashmap;
-14. abstract file system layer分离，修改过后的代码经过单元测试;
-15. 非阻塞的receive接收广播方式，添加sleep函数，进程可以让出cpu时间片；
+---
 
-### 近期计划：
-0. ~~【afs分支】抽象出文件系统层，方便挂载异构文件系统，使逻辑更清晰（逻辑目前还有错误，需要修改，通过测试用例）~~;
-1. 软盘驱动，首先需要了解x86架构下的软盘驱动指令;
-2. 解析fat12文件系统，以便mount;
-3. 挂载/卸载文件系统，实现软盘数据向硬盘的拷贝;
-4. ~~粗粒度内核锁(只供系统进程TASK使用)~~，由于系统比较简单，系统进程一次只处理一个消息，所以每个系统调用都是原子性的，不需要这个级别的锁;
-5. 通用的数据结构，hashmap 链表、红黑树;
-6. 动态的文件结构（现在创建文件/文件夹会固定2048个扇区solt，不足时会浪费空间，多余时无法处理）;
-7. 动态内存管理 malloc free;
-8. 实现exec，为操作系统编写应用程序;
-9. 脚本（类似bash）：设计脚本语言，解析器;
-10. 启动时修改显示模式，进入VGA模式控制台模式;
-11. 添加鼠标驱动，支持图形化处理;
-12. GUI图形操作界面，窗口管理器;
+## 已完成功能与近期修复
 
-### 问题：
-
-* 操作系统调试很困难，打log的方式有时候都不可取，因为打log会操作文件系统，产生系统中断，会影响现场,目前做法是，printk系统调用，尽可能少的输出调试信息;
-* 微内核架构，所有操作都是异步的方式，编码调试非常困难,printf log追踪都不行，IO操作会改变进程执行顺序;
-* 目前的问题是打开stdin stdout时会死锁阻塞进程，但是当调用printk系统中断时，死锁又会解除导致问题无从查找;
+1. Boot / Loader（FAT12 引导、E820 内存探测、保护模式、ELF `PT_LOAD` 加载与 `.bss` 清零）；
+2. 微内核同步消息 IPC（`send_recv` / `sys_sendrec`）与优先级时间片调度；
+3. 8253 PIT 100Hz 定时中断与**事件驱动的 `sleep()`**（最小堆管理睡眠进程，由 `clock_handler` 通过 `inform_int(TASK_SYS)` 唤醒，无忙等轮询）；
+4. VGA 多控制台 + 键盘驱动 + COM1 串口输出镜像；
+5. IDE 硬盘驱动 + 抽象文件系统层（VFS）+ TortoiseFS（树形目录、`open`/`close`/`read`/`write`/`seek`/`tell`/`stat`/`unlink`/`rename`/`mkdir`/`rmdir`/`chdir`，支持持久化不重复格式化）；
+6. 进程生命周期管理（`fork` / `exit` / `wait` / `getpid` / `sleep`）；
+7. 跨平台零依赖镜像构建（`scripts/mkimage.py`）与自动化 QEMU 测试（`make test`）。
