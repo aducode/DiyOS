@@ -156,8 +156,8 @@ void hd_rdwt(struct message *msg)
 			_port_write(REG_DATA, la, bytes);
 			interrupt_wait(); //写完之后再进行下一次写
 		}
-		bytes_left -= SECTOR_SIZE;
-		la += SECTOR_SIZE;
+		bytes_left -= bytes;
+		la += bytes;
 	}
 	
 }
@@ -301,6 +301,7 @@ void get_part_table(int drive, int sect_nr, struct part_ent * entry)
 void hd_identify(int drive)
 {
         struct hd_cmd cmd;
+        memset(&cmd, 0, sizeof(cmd));
         cmd.device = MAKE_DEVICE_REG(0, drive, 0);
         cmd.command = ATA_IDENTIFY;
         hd_cmd_out(&cmd);

@@ -100,7 +100,8 @@ _restart_reenter:
 ;_sys_call
 _sys_call:		
 	call _save	
-	sti	;0x4a6
+	; 保持关中断执行 Ring0 系统调用（sys_sendrec / sys_printk），
+	; 避免与硬中断中的 inform_int / clock_handler 发生竞态，返回用户态时由 iretd 自动恢复 IF
 	push esi
 	;下面4个push是系统调用的参数
 	push dword[p_proc_ready]	;当前进程压栈
@@ -112,7 +113,6 @@ _sys_call:
 	
 	pop esi
 	mov  [esi + EAXREG - P_STACKBASE], eax
-	cli
 	ret
 
 
@@ -279,7 +279,7 @@ _hwint07:                ; Interrupt routine for irq 7 (printer)
 %macro  hwint_slave     1
 	call _save
 	in al, INT_S_CTLMASK
-	or al, (1 >> (%1 - 8))
+	or al, (1 << (%1 - 8))
 	out INT_S_CTLMASK, al
 	mov al, EOI
 	out INT_M_CTL, al

@@ -129,7 +129,7 @@ LABEL_NO_KERNELBIN:
 LABEL_FILENAME_FOUND:
 	;找到了
 	mov ax, RootDirSectors
-	and di, 0xFFF0
+	and di, 0xFFE0
 	push eax
 	mov eax, [es:di + 0x001C]	;FAT12 Root Entry中偏移1c的是文件大小
 	mov dword[dwKernelSize], eax	;保存文件大小
@@ -334,16 +334,33 @@ LABEL_PM_START:
 	mov esi, [BaseOfKernelFilePhyAddr + 0x1C]
 	add esi, BaseOfKernelFilePhyAddr
 .BEGIN:
-	mov eax, [esi+0]
-	cmp eax, 0
-	jz .END
-	push dword[esi+0x10]	;size
-	mov eax, [esi+0x04]
+	mov eax, [esi+0]	; p_type
+	cmp eax, 1		; only load PT_LOAD segments
+	jne .END
+	mov eax, [esi+0x10]	; p_filesz
+	test eax, eax
+	jz .ZERO_BSS
+	push eax		; size
+	mov eax, [esi+0x04]	; p_offset
 	add eax, BaseOfKernelFilePhyAddr
-	push eax		;src
-	push dword[esi+0x08]	;dst
+	push eax		; src
+	push dword[esi+0x08]	; dst (p_vaddr)
 	call memcpy
 	add esp, 12
+.ZERO_BSS:
+	push ecx
+	push edi
+	mov ecx, [esi+0x14]	; p_memsz
+	sub ecx, [esi+0x10]	; p_memsz - p_filesz
+	jbe .ZERO_DONE
+	mov edi, [esi+0x08]	; p_vaddr
+	add edi, [esi+0x10]	; + p_filesz
+	xor al, al
+	cld
+	rep stosb
+.ZERO_DONE:
+	pop edi
+	pop ecx
 .END:
 	add esi, 0x20
 	dec ecx
@@ -409,11 +426,18 @@ _setup_paging:
 .no_remainder:
 	push ecx	;暂存页表个数
 	; 为简化处理, 所有线性地址对应相等的物理地址. 并且不考虑内存空洞.
-	; 首先初始化页目录
+	; 首先清空整个 4KB 页目录，避免未映射槽位残留脏数据
 	mov	ax, SelectorFlatRW
 	mov	es, ax
-	mov	edi, PageDirBase	; 此段首地址为 PageDirBase
+	mov	edi, PageDirBase
+	push	ecx
+	mov	ecx, 1024
 	xor	eax, eax
+	cld
+	rep	stosd
+	pop	ecx
+	; 再初始化有效页目录项
+	mov	edi, PageDirBase	; 此段首地址为 PageDirBase
 	mov	eax, PageTblBase | PG_P  | PG_USU | PG_RWW
 .1:
 	stosd

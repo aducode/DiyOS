@@ -7,31 +7,28 @@ int printf(const char *fmt, ...)
 {
 	int i;
 	char buf[512];
-	va_list arg = (va_list)((char*)(&fmt)+4);
-        i = vsprintf(buf,fmt, arg);
-        int c = write(1, buf, i);  //调用之前必须保证进程打开stdout
-        assert(c==i);
-        return i;
-
-	
+	va_list arg;
+	va_start(arg, fmt);
+	i = vsprintf(buf, fmt, arg);
+	va_end(arg);
+	int c = write(1, buf, i);  //调用之前必须保证进程打开stdout
+	assert(c == i);
+	return i;
 }
 /**
  *printf
  */
 int fprintf(int fd, const char *fmt, ...)
 {
-	assert(fd!=-1);
+	assert(fd != -1);
 	int i;
 	char buf[1024];
-	//开始写成下面的，导致不定参赛出错
-	//va_list arg = (va_list)((char*)(&fmt+4));
-	//正确写法如下，&fmt取地址（地址类型是4Byte 32bit的，我机器是32位），将4Byte的地址转换成char* 变为1Byte 这样后面+4 就是真正的加4Byte，变成下一个参数首地址
-	va_list arg = (va_list)((char*)(&fmt)+4);
-	//或者下面这种写法
-	//va_list arg = (va_list)((char*)(&fmt+1));
-	i = vsprintf(buf,fmt, arg);
+	va_list arg;
+	va_start(arg, fmt);
+	i = vsprintf(buf, fmt, arg);
+	va_end(arg);
 	int c = write(fd, buf, i);
-	assert(c==i);
+	assert(c == i);
 	return i;
 }
 /**
@@ -40,54 +37,55 @@ int fprintf(int fd, const char *fmt, ...)
 int sprintf(char *buffer, const char *fmt, ...)
 {
 	int i;
-	va_list arg = (va_list)((char*)(&fmt)+4);
+	va_list arg;
+	va_start(arg, fmt);
 	i = vsprintf(buffer, fmt, arg);
+	va_end(arg);
 	return i;
 }
 int vsprintf(char *buf, const char * fmt, va_list args)
 {
 	char *p;
 	char tmp[256];
-	va_list p_next_arg = args;
 	for(p=buf;*fmt;fmt++){
 		if(*fmt!='%'){
 			*p++ = *fmt;
-			continue;	
+			continue;
 		}
 		fmt++;
 		switch(*fmt){
 			case 'x':
-				itoa(*((int*)p_next_arg),tmp, 16);
-				strcpy(p,tmp);	
-				p_next_arg += 4;
-				p+=strlen(tmp);
+				itoa(va_arg(args, int), tmp, 16);
+				strcpy(p, tmp);
+				p += strlen(tmp);
 				break;
 			case 'd':
-				itoa(*((int*)p_next_arg),tmp,10);
+				itoa(va_arg(args, int), tmp, 10);
 				strcpy(p, tmp);
-				p_next_arg += 4;
-				p+=strlen(tmp);
+				p += strlen(tmp);
 				break;
 			case 'o':
-				itoa(*((int*)p_next_arg),tmp, 8);
+				itoa(va_arg(args, int), tmp, 8);
 				strcpy(p, tmp);
-				p_next_arg += 4;
-				p+=strlen(tmp);
+				p += strlen(tmp);
 				break;
 			case 'b':
-				itoa(*((int*)p_next_arg), tmp, 2);
+				itoa(va_arg(args, int), tmp, 2);
 				strcpy(p, tmp);
-				p_next_arg += 4;
-				p+=strlen(tmp);
-			case 'c':
-				*p++ = *((char*)p_next_arg);
-				p_next_arg += 4;
+				p += strlen(tmp);
 				break;
-			case 's':
-				//p_next_arg 是char *类型的地址，所以这里要把类型转成char **  代表是char *的地址，然后在*运算符取地址，变成char*类型
-				strcpy(p,(*((char**)p_next_arg)));
-				p += strlen(*((char**)p_next_arg));
-				p_next_arg += 4;
+			case 'c':
+				*p++ = (char)va_arg(args, int);
+				break;
+			case 's': {
+				char *s = va_arg(args, char *);
+				if (!s) s = "(null)";
+				strcpy(p, s);
+				p += strlen(s);
+				break;
+			}
+			case '%':
+				*p++ = '%';
 				break;
 			default:
 				break;

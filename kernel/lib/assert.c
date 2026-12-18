@@ -8,13 +8,14 @@
  */
 int printk(const char*fmt, ...)
 {
-       int i;
-        char buf[256];
-        va_list arg = (va_list)((char*)(&fmt)+4);
-        i = vsprintf(buf,fmt, arg);
-        printk0(buf);
-        return i;
-
+	int i;
+	char buf[256];
+	va_list arg;
+	va_start(arg, fmt);
+	i = vsprintf(buf, fmt, arg);
+	va_end(arg);
+	printk0(buf);
+	return i;
 }
 void spin(const char *func_name)
 {
@@ -41,8 +42,10 @@ void assertion_failure(char *exp, char *file, char *base_file, int line)
 void panic(const char *fmt,...)
 {
 	char buf[256];
-	va_list arg = (va_list)((char*)&fmt+4);
+	va_list arg;
+	va_start(arg, fmt);
 	vsprintf(buf, fmt, arg);
+	va_end(arg);
 	printk("%c !! panic!! %s", MAG_CH_PANIC, buf);
 	//should never arrive here
 	__asm__ __volatile__("ud2");

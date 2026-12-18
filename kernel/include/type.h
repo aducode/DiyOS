@@ -1,3 +1,5 @@
+#include <stdarg.h>
+
 //定义一些全局类型
 #ifndef _DIYOS_TYPE_H
 #define _DIYOS_TYPE_H
@@ -45,8 +47,11 @@ typedef unsigned int		u32; //32bit长度
 typedef unsigned short		u16; //16bit长度
 typedef unsigned char 		u8;  //8bit长度
 
-typedef char* 			va_list;
 typedef void* 			system_call;//系统调用
+
+typedef unsigned char		BOOL;	//布尔类型
+#define TRUE			1
+#define FALSE			0
 
 
 /**
@@ -98,6 +103,7 @@ enum msgtype {
 	//sys task
 	GET_TICKS, 			/*获取当前系统ticket*/
 	GET_PID,			/*获取当前进程PID*/
+	PSLEEP,				/*进程睡眠*/
 	//FS
 	OPEN,				/*打开文件*/
 	CLOSE,				/*关闭文件句柄*/
@@ -167,6 +173,9 @@ enum msgtype {
 #define OLDNAME_LEN	u.m3.m3i1
 #define NEWNAME		u.m3.m3p2
 #define NEWNAME_LEN	u.m3.m3i2
+
+/** for psleep **/
+#define TIMEOUT		u.m3.m3l1
 
 //about process
 //#define MAX_PROCESS_COUNT     32      //最多32个进程

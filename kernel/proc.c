@@ -7,6 +7,8 @@
 #include "assert.h"
 #include "clock.h"
 #include "hd.h"
+#include "klib.h"
+#include "systicks.h"
 static int ldt_seg_linear(struct process *p_proc, int idx);
 //判断消息发送是否有环
 static int deadlock(int src, int dest);
@@ -85,13 +87,7 @@ void* va2la(int pid, void *va)
 	return (void*)la;
 }
 
-/**
- * 重置消息
- */
-void reset_msg(struct message *p_msg)
-{
-	memset(p_msg, 0, sizeof(struct message));
-}
+/* reset_msg 已移至 kernel/lib/ipc.c，便于内核与用户态 diycrt.a 共享 */
 
 /**
  * 阻塞线程
@@ -349,7 +345,7 @@ int sys_sendrec(int function, int dest_src, struct message *msg , struct process
 	int caller = proc2pid(p_proc);
 	assert(caller != dest_src);
 	struct message *mla = (struct message *)va2la(caller, msg);
-	int ret;
+	int ret = -1;
 	mla->source = caller;
 	switch(function){
 		case SEND:
@@ -402,6 +398,7 @@ void dump_msg(const char * title, struct message *msg)
  */
 void inform_int(int task_idx)
 {
+	u32 flags = _save_flags_cli();
 	struct process *p = proc_table + task_idx;
 	if((p->p_flags & RECEIVING) && ((p->p_recvfrom == INTERRUPT) || (p->p_recvfrom == ANY))){
 		p->p_msg->source = INTERRUPT;
@@ -420,6 +417,7 @@ void inform_int(int task_idx)
 	} else {
 		p->has_int_msg = 1;
 	}
+	_restore_flags(flags);
 }
 
 
@@ -432,9 +430,8 @@ void inform_int(int task_idx)
  */
 int waitfor(int reg_port, int mask, int val, int timeout)
 {
-        int t = (int)get_ticks();
-        while((((int)get_ticks()-t)*1000/HZ)<timeout){
-                //
+        long long t = get_ticks();
+        while((get_ticks() - t) < timeout){
                 if((_in_byte(reg_port) & mask) == val){
                         return 1;
                 }

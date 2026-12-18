@@ -3,6 +3,7 @@
 #include "global.h"
 #include "protect.h"
 #include "interrupt.h"
+#include "console.h"
 static void reset_gdt();
 
 static void setup_interrupt();
@@ -23,6 +24,7 @@ static void get_boot_params();
 
 void head()
 {
+	init_serial();
 	//调用之前gdt_ptr中已经加载进gdt寄存器的值了
         _disp_str("Reset GDT now ...", 4, 0,COLOR_GREEN);
 	reset_gdt();

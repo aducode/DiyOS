@@ -5,8 +5,7 @@
 #ifndef _DIYOS_PROC_H
 #define _DIYOS_PROC_H
 
-#define PROCS_BASE		0x300000 //3M 3M以上的空间留给用户进程使用
-					 //2M的空间是系统文件缓冲区
+#define PROCS_BASE		0xA00000 //10MB 以上空间留给用户进程使用（避开 6MB~7MB 的 fsbuf）
 #define PROC_IMAGE_SIZE_DEFAULT	0x100000 //默认进程空间大小1M
 #define PROC_ORIGIN_STACK	0x400	 //1KB
 //
@@ -104,11 +103,11 @@ struct process{
 	
 	u32 pid;	//进程id
 	char name[16];	//进程名
-	int p_flags;		//进程标志 SENDING正在发消息状态阻塞 RECEIVING正在接收消息状态阻塞  0分配时间片正在运行或准备运行
+	volatile int p_flags;	//进程标志 SENDING正在发消息状态阻塞 RECEIVING正在接收消息状态阻塞  0分配时间片正在运行或准备运行
 	struct message *p_msg;	//存储进程接受或发送的消息
 	int p_recvfrom;		//消息来源的pid
 	int p_sendto;		//消息发送的目的pid
-	int has_int_msg;	//如果非0，说明正在处理中断
+	volatile int has_int_msg;	//如果非0，说明正在处理中断
 	struct process *q_sending;	//向该进程发送消息的队列
 	struct process *next_sending;	//队列头
 	//int tty_idx;	//tty表索引

@@ -17,7 +17,7 @@ extern void memset(void* p_dst, char ch , int size);
  * @param size
  * @return
  */
-extern void* memcpy(void* p_dst, void* p_src, int size);
+extern void* memcpy(void* p_dst, const void* p_src, int size);
 /**
  * @function memcmp
  * @brief 比较内存数据
@@ -41,7 +41,7 @@ extern int strlen(const char * p_str);
  * @param p_src
  * @return 
  */
-extern char* strcpy(char *p_dst, char *p_src);
+extern char* strcpy(char *p_dst, const char *p_src);
 /**
  * @function strcmp
  * @brief 字符串比较

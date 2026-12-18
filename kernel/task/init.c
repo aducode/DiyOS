@@ -5,6 +5,11 @@
 #include "assert.h"
 #include "fork.h"
 #include "getpid.h"
+#include "wait.h"
+#include "exit.h"
+#include "concurrent.h"
+#include "systicks.h"
+#include "string.h"
 #include "tar.h"
 
 //#define _WITH_TEST_	//MOVE TO type.h
@@ -38,6 +43,8 @@ void init(){
 static void test_fs(int id);
 static void test_fs2(int id);
 static void test_fork(int id);
+static void test_multi_fork(int id);
+static void test_sleep(int id);
 static void test_mount(int id);
 static int get_inode_icnt(const char *pathname);
 void init()
@@ -59,6 +66,8 @@ void init()
 	test_fs(1);
 	test_fs2(2);
 	test_fork(3);
+	test_multi_fork(4);
+	test_sleep(5);
 	//test_mount();
 	//untar("/cmd.tar");
 	char buf[128];
@@ -182,6 +191,65 @@ void test_fork(int id)
         }
 	printf("[%d]TEST FORK/EXIT SUCCESS!!\n", id);
 
+}
+
+/**
+ * 验证同时 fork 多个子进程（超过 4 个，确保不会与 6MB 处的 fsbuf 内存冲突）
+ * 以及子进程执行文件 I/O 与共享 fd 退出时的正确性
+ */
+void test_multi_fork(int id)
+{
+	int i;
+	for (i = 0; i < 5; i++) {
+		int pid = fork();
+		assert(pid >= 0);
+		if (pid == 0) {
+			/* 子进程触发文件 stat 与短睡眠，验证不会破坏 fsbuf */
+			struct stat st;
+			assert(stat("/hello/fuckyou/test/test.txt", &st) == 0);
+			sleep(50 * (i + 1));
+			exit(100 + i);
+		}
+	}
+	int sum = 0;
+	for (i = 0; i < 5; i++) {
+		int s = 0;
+		int cpid = wait(&s);
+		assert(cpid >= 0);
+		sum += s;
+	}
+	/* 100+101+102+103+104 = 510 */
+	assert(sum == 510);
+	printf("[%d]TEST MULTI-FORK SUCCESS!!\n", id);
+}
+
+/**
+ * 验证事件驱动 sleep 与 8253 PIT 计时精度（同时覆盖并发最小堆出队）
+ */
+void test_sleep(int id)
+{
+	/* 先验证 2 个进程并发 sleep 的最小堆排序与唤醒 */
+	int pid = fork();
+	assert(pid >= 0);
+	if (pid == 0) {
+		sleep(300);
+		exit(42);
+	}
+	sleep(600);
+	int s = 0;
+	int cpid = wait(&s);
+	assert(cpid == pid && s == 42);
+
+	/* 计时测试：累计 sleep(1000) + sleep(2000) = 3000ms */
+	printf("[SLEEP_TEST_BEGIN]\n");
+	long long t0 = get_ticks();
+	sleep(1000);
+	sleep(2000);
+	long long elapsed_ms = get_ticks() - t0;
+	printf("[SLEEP_TICKS:%d]\n", (int)elapsed_ms);
+	printf("[SLEEP_TEST_END]\n");
+	assert(elapsed_ms >= 2950 && elapsed_ms <= 3300);
+	printf("[%d]TEST SLEEP SUCCESS!!\n", id);
 }
 
 void test_mount(int id)

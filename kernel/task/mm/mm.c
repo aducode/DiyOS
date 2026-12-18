@@ -3,6 +3,9 @@
 #include "proc.h"
 #include "protect.h"
 #include "syscall.h"
+#include "stdio.h"
+#include "string.h"
+#include "kernel.h"
 #include "assert.h"
 static void init_mm();
 static int alloc_mem(int pid, int memsize);
@@ -22,7 +25,7 @@ void task_mm()
 	while(1){
 		send_recv(RECEIVE, ANY, &msg);
 		int src = msg.source;
-		int reply;
+		int reply = 0;
 		switch(msg.type){
 			case FORK:
 				msg.RETVAL = do_fork(&msg);

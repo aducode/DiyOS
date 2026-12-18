@@ -6,13 +6,10 @@
 #include "console.h"
 #include "keyboard.h"
 #include "global.h"
+#include "string.h"
+#include "klib.h"
 #include "assert.h"
-//全局变量
-/**
- *tty和console表
- */
-struct tty tty_table[CONSOLE_COUNT];
-struct console console_table[CONSOLE_COUNT];
+// tty_table 与 console_table 定义在 kernel/global.c 中，此处直接引用 global.h 声明
 //静态函数
 /**
  * 读字符串
@@ -95,7 +92,7 @@ void task_tty()
 				//waked up by clock_handler
 				key_pressed = 0;
 				continue;
-			defualt:
+			default:
 				dump_msg("TTY:unknown msg", &msg);
 				break;
 		}
@@ -299,6 +296,11 @@ int sys_printk(int _unsed1, int _unsed2, char *s, struct process *p_proc)
 	if((*p == MAG_CH_PANIC)||(*p== MAG_CH_ASSERT && p_proc_ready < &proc_table[TASKS_COUNT])){
 		//如果是panic 或者内核级别的assert，那么执行这里
 		_disable_int();
+		const char *sp = p + 1;
+		while (*sp) {
+			serial_putc(*sp++);
+		}
+		serial_putc('\n');
 	#ifdef _SHOW_PANIC_
 		char *v = (char*)V_MEM_BASE+SCR_WIDTH*_PANIC_N_;
 		const char * q = p+1;	//skip

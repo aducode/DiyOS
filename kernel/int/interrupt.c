@@ -1,6 +1,14 @@
 #include "klib.h"
 #include "protect.h"
 #include "string.h"
+#include "console.h"
+
+static void serial_puts(const char *s)
+{
+	while (*s) {
+		serial_putc(*s++);
+	}
+}
 //异常处理函数
 static char * err_msg[] = {"#DE Divide Error",
                             "#DB RESERVED",
@@ -36,6 +44,16 @@ void exception_handler(int vec_no, int err_code, int eip, int cs, int eflags)
 	_disp_str(msg, 23,0, COLOR_SYS_ERROR);
 	itoa(eflags, msg, 2);
 	_disp_str(msg, 24, 0,COLOR_SYS_ERROR);
+
+	serial_puts("\nSystem Error: ");
+	serial_puts(err_msg[vec_no]);
+	serial_puts(" eip=0x");
+	itoa(eip, msg, 16);
+	serial_puts(msg);
+	serial_puts(" cs=0x");
+	itoa(cs, msg, 16);
+	serial_puts(msg);
+	serial_puts("\n");
 }
 
 //硬件中断处理函数

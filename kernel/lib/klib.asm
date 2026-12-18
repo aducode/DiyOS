@@ -19,6 +19,8 @@ global _disable_irq	;void _disable_irq(int irq_no);
 global _enable_irq	;void _enable_irq(int irq_no);
 global _disable_int	;void _disable_int();
 global _enable_int	;void _enable_int();
+global _save_flags_cli	;u32 _save_flags_cli();
+global _restore_flags	;void _restore_flags(u32 flags);
 ;-----------------------------------------------------------------
 ;定义一些函数供c语言使用
 ;void out_byte(u16 port, u8 value)
@@ -325,4 +327,15 @@ _disable_int:
 
 _enable_int:
 	sti
-	ret	
+	ret
+
+_save_flags_cli:
+	pushfd
+	pop eax
+	cli
+	ret
+
+_restore_flags:
+	push dword [esp + 4]
+	popfd
+	ret

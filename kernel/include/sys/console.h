@@ -51,4 +51,6 @@ extern int is_current_console(struct console *p_console);
 #define SCR_WIDTH 80
 extern void scroll_screen(struct console *p_console, int direction);
 extern void select_console(int console_idx);
+extern void init_serial(void);
+extern void serial_putc(char ch);
 #endif

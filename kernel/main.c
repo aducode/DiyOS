@@ -1,4 +1,4 @@
-#include <elf.h>
+#include "elf.h"
 #include "kernel.h"
 
 static int get_kernel_map(unsigned int *b, unsigned int *l);

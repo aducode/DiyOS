@@ -1,4 +1,5 @@
 #include "type.h"
+#include "string.h"
 #include "syscall.h"
 #include "assert.h"
 

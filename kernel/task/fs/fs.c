@@ -21,6 +21,7 @@
 #include "tortoise.h"
 #include "fat12.h"
 #include "stdio.h"
+#include "string.h"
 #include "stat.h"
 #include "proc.h"
 /**
@@ -108,6 +109,7 @@ void task_fs()
 			case RENAME:
 				//重命名文件
 				msg.RETVAL = do_rename(&msg);			//TODO
+				break;
 			case MKDIR:
 				//创建空目录
 				msg.RETVAL = do_mkdir(&msg);			//已经适配fat12
@@ -155,7 +157,7 @@ void task_fs()
 
 struct abstract_file_system * get_afs_by_dev(int dev)
 {
-	struct abstract_file_system * ret;
+	struct abstract_file_system * ret = 0;
 	switch(dev){
         case ROOT_DEV:
                 ret = &tortoise;
@@ -200,18 +202,20 @@ void init_fs()
 	struct abstract_file_system * afs = get_afs(0);
 	afs->init_fs(ROOT_DEV);
 	
-	//创建/dev目录
-	struct inode *dir_inode = root_inode();
-	dir_inode = afs->create_directory(dir_inode, "dev", O_CREATE);
-	//struct inode *p_dir_inode = create_directory("/dev", O_CREATE);
-	//创建设备文件
-	assert(afs->create_special_file != 0);
-	assert(dir_inode!=0);
-	init_tty_files(afs, dir_inode);
-	//init block device files
-	init_block_dev_files(afs, dir_inode);
-	put_inode(dir_inode);
-	assert(dir_inode->i_cnt == 0);
+	//创建/dev目录（若磁盘已格式化并存在则跳过重复创建）
+	struct inode *root = root_inode();
+	int dev_ino_nr = afs->get_inode_num_from_dir(root, "dev");
+	if (dev_ino_nr == INVALID_INODE) {
+		struct inode *dir_inode = afs->create_directory(root, "dev", O_CREATE);
+		assert(afs->create_special_file != 0);
+		assert(dir_inode != 0);
+		init_tty_files(afs, dir_inode);
+		init_block_dev_files(afs, dir_inode);
+		put_inode(dir_inode);
+		assert(dir_inode->i_cnt == 0);
+	} else {
+		put_inode(root);
+	}
 }
 
 
@@ -521,10 +525,9 @@ int do_close(struct message *p_msg)
 	//释放inode 资源
 	put_inode(pcaller->filp[fd]->fd_inode);
 	if(--pcaller->filp[fd]->fd_cnt == 0){
+		//仅在没有其他进程共享此 file_desc 时归还 f_desc_table 的 slot
 		pcaller->filp[fd]->fd_inode = 0;
 	}
-	//清空filp指向的f_desc_table中某一表项的fd_inode指针，归还f_desc_table的slot
-	pcaller->filp[fd]->fd_inode = 0;
 	//归还process中的filp slot
 	pcaller->filp[fd] = 0;
 	return 0;
@@ -698,6 +701,7 @@ int do_rmdir(struct message *p_msg)
 	//只有这里使用的逻辑就不单独提出一个函数了
 	char filename[MAX_PATH];
 	struct inode *dir_inode = 0; //父目录inode指针
+	struct inode *pinode = 0;
 	int dir_entry_count; //目录项数量
 	int inode_idx = search_file(pathname, filename, &dir_inode);
 	//if(inode_idx == INVALID_INODE || dir_inode == 0){
@@ -706,7 +710,7 @@ int do_rmdir(struct message *p_msg)
 		//return -1;
 		goto label_fail;
 	}
-	struct inode *pinode = get_afs(dir_inode)->get_inode(dir_inode, inode_idx);
+	pinode = get_afs(dir_inode)->get_inode(dir_inode, inode_idx);
 	if(!pinode){
 		//return -1;
 		goto label_fail;
@@ -755,13 +759,14 @@ int do_chdir(struct message *p_msg)
 	//
 	char filename[MAX_PATH]; //出参参数
 	struct inode *dir_inode = 0; //父目录inode指针
+	struct inode *pinode = 0;
 	int inode_idx;
 	inode_idx = search_file(pathname, filename, &dir_inode);
 	if(inode_idx == INVALID_INODE || inode_idx == INVALID_PATH){
 		//无效的目录
 		goto label_fail;
 	}
-	struct inode *pinode = get_afs(dir_inode)->get_inode(dir_inode, inode_idx);
+	pinode = get_afs(dir_inode)->get_inode(dir_inode, inode_idx);
 	if(!pinode){
 		goto label_fail;
 	}
@@ -808,7 +813,11 @@ int fs_fork(struct message *msg)
 	for(i=0;i<MAX_FILE_COUNT;i++){
 		if(child->filp[i]){
 			child->filp[i]->fd_cnt++;
-			child->filp[i]->fd_inode->i_cnt++;
+			struct inode *finode = child->filp[i]->fd_inode;
+			while (finode != 0) {
+				finode->i_cnt++;
+				finode = finode->i_parent;
+			}
 		}
 	}
 	return 0;
@@ -828,12 +837,14 @@ int fs_exit(struct message *msg)
 	put_inode(p->current_path_inode);
 	p->current_path_inode = 0;
 	for(i=0;i<MAX_FILE_COUNT;i++){
-		//release the inode
-		p->filp[i]->fd_inode->i_cnt--;
-		if(--p->filp[i]->fd_cnt == 0){
-			p->filp[i]->fd_inode = 0;
+		if (p->filp[i]) {
+			//release the inode
+			put_inode(p->filp[i]->fd_inode);
+			if(--p->filp[i]->fd_cnt == 0){
+				p->filp[i]->fd_inode = 0;
+			}
+			p->filp[i] = 0;
 		}
-		p->filp[i] = 0;
 	}
 	return 0;
 }

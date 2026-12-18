@@ -86,7 +86,7 @@ int memcmp(const void* s1, const void* s2, int n)
 	}
 	return 0;
 }
-char* strcpy(char * p_dst, char *p_src)
+char* strcpy(char * p_dst, const char *p_src)
 {
 	char * r = p_dst;
 	while((*(p_dst++)=*(p_src++))!='\0');

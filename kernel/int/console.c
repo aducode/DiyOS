@@ -2,6 +2,39 @@
 #include "tty.h"
 #include "global.h"
 #include "klib.h"
+
+#define COM1_PORT 0x3F8
+static int serial_available = 0;
+
+void init_serial(void)
+{
+	_out_byte(COM1_PORT + 1, 0x00);	/* Disable interrupts */
+	_out_byte(COM1_PORT + 3, 0x80);	/* Enable DLAB */
+	_out_byte(COM1_PORT + 0, 0x03);	/* 38400 baud (low) */
+	_out_byte(COM1_PORT + 1, 0x00);	/* 38400 baud (high) */
+	_out_byte(COM1_PORT + 3, 0x03);	/* 8N1 */
+	_out_byte(COM1_PORT + 2, 0xC7);	/* Enable FIFO */
+	_out_byte(COM1_PORT + 4, 0x03);	/* DTR + RTS */
+	if (_in_byte(COM1_PORT + 5) != 0xFF) {
+		serial_available = 1;
+	}
+}
+
+void serial_putc(char ch)
+{
+	if (!serial_available) {
+		return;
+	}
+	if (ch == '\n') {
+		serial_putc('\r');
+	}
+	int retries = 10000;
+	while (retries-- > 0 && !(_in_byte(COM1_PORT + 5) & 0x20)) {
+		/* wait for TX holding register empty */
+	}
+	_out_byte(COM1_PORT, (u8)ch);
+}
+
 static void set_cursor(unsigned int position);
 static void set_video_start_addr(u32 addr);
 /**
@@ -20,6 +53,9 @@ int is_current_console(struct console *p_console)
  */
 void out_char(struct console *p_console, char ch)
 {
+	if (p_console == &console_table[0]) {
+		serial_putc(ch);
+	}
 	//u8 *p_vmem = (u8*)(V_MEM_BASE + p_console->cursor * 2);
 	u8 * p_vmem;
 	switch(ch){
@@ -79,12 +115,12 @@ void out_char(struct console *p_console, char ch)
  */
 void set_cursor(unsigned int position)
 {
-	_disable_int();
+	u32 flags = _save_flags_cli();
 	_out_byte(CRTC_ADDR_REG, CURSOR_H);
 	_out_byte(CRTC_DATA_REG, (position>>8)&0xFF);
 	_out_byte(CRTC_ADDR_REG, CURSOR_L);
 	_out_byte(CRTC_DATA_REG, position & 0xFF);
-	_enable_int();
+	_restore_flags(flags);
 }
 
 /**
@@ -149,12 +185,12 @@ void select_console(int console_idx)
 
 void set_video_start_addr(u32 addr)
 {
-	_disable_int();
+	u32 flags = _save_flags_cli();
 	_out_byte(CRTC_ADDR_REG, START_ADDR_H);
 	_out_byte(CRTC_DATA_REG, (addr>>8)&0xFF);
 	_out_byte(CRTC_ADDR_REG, START_ADDR_L);
 	_out_byte(CRTC_DATA_REG, addr & 0xFF);
-	_enable_int();
+	_restore_flags(flags);
 }
 
 

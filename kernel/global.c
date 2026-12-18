@@ -4,7 +4,7 @@
 #include "protect.h"
 #ifndef _DIYOS_GLOBAL_H
 #define _DIYOS_GLOBAL_H
-#define _DIYOS_GLOABL_C_HERE
+#define _DIYOS_GLOBAL_C_HERE
 #include "global.h"
 /**
  * 定义全局描述符
@@ -86,7 +86,7 @@ struct task task_table[TASKS_COUNT] = {
 
 
 //task/init.c
-extern init();
+extern void init();
 struct task user_proc_table[PROCS_COUNT] = {
 	/*entry		stack size	task name	priority*/
 	/*----		----------	----------	--------*/
@@ -97,15 +97,12 @@ char task_stack[STACK_SIZE_TOTAL];
 
 
 
-//全局时钟
-//int ticks;
-//这里不是类似unix时间戳，而是系统启动以来发生时钟中断的次数
-//时钟中断通过init_clock设置为每隔10ms中断一次，也就是说一个进程的cpu时间片约为10ms
-long long ticks;
+//全局时钟（每 10ms 在时钟中断中累加 TICK_SIZE，单位 ms）
+volatile long long ticks;
 
 
 //proc.c
-extern int sys_sendrec(int function, int dest_src, struct message *msg);
+extern int sys_sendrec(int function, int dest_src, struct message *msg, struct process *p_proc);
 //in task/tty.c
 //extern int sys_write(char *buf, int len, struct process *p_proc);
 extern int sys_printk(int _unused1, int _unused2, char * s, struct process *p_proc);
@@ -148,7 +145,7 @@ struct inode inode_table[MAX_INODE_COUNT];
  * key_pressed
  * @brief 用于判断案件是否被按下
  */
-int key_pressed = 0;
+volatile int key_pressed = 0;
 
 /**
  * kernel_lock
@@ -156,5 +153,5 @@ int key_pressed = 0;
  * 		0	表示没有进程独占CPU时间片
  * 		1	表示某一进程独占CPU时间片
  */
-int kernel_lock = 0;
+volatile int kernel_lock = 0;
 #endif

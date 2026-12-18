@@ -16,6 +16,7 @@
  * @return
  */
 extern int send_recv(int function, int dest_src, struct message *msg);
+extern void reset_msg(struct message *p_msg);
 /**
  * @function sendrecv
  * @brief 进程间通信，封装send_recv，同时处理BOTH(SEND & RECEIVE)

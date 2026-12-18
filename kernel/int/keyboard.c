@@ -199,6 +199,7 @@ void keyboard_handler(int irq_no)
 
 void set_leds()
 {
+	int was_enabled = _disable_irq(KEYBOARD_IRQ);
 	u8 leds = (caps_lock<<2)|(num_lock<<1)|scroll_lock;
 	kb_wait();
 	_out_byte(IO_8042_PORT, LED_CODE);
@@ -207,6 +208,9 @@ void set_leds()
 	kb_wait();
 	_out_byte(IO_8042_PORT, leds);
 	kb_ack();
+	if (was_enabled) {
+		_enable_irq(KEYBOARD_IRQ);
+	}
 }
 
 void kb_wait()
@@ -285,14 +289,14 @@ u8 get_code_from_buffer()
 		//block wait for code
 	}
 	//这里需要关中断，避免重入中断产生数据不一致
-	_disable_int();
+	u32 flags = _save_flags_cli();
 	scan_code = *(keyboard_buffer.p_tail);
 	keyboard_buffer.p_tail ++;
 	if(keyboard_buffer.p_tail == keyboard_buffer.buffer+KEYBOARD_BUFFER_SIZE){
 		keyboard_buffer.p_tail = keyboard_buffer.buffer;
 	}
 	keyboard_buffer.count --;
-	_enable_int();	
+	_restore_flags(flags);	
 	return scan_code;
 }
 

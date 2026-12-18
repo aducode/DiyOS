@@ -20,8 +20,10 @@ extern void _out_byte(u16 port, u8 value);
 extern void _port_read(u16 port, void* buf, int n);
 extern void _port_write(u16 port, void*buf, int n);
 extern u8 _in_byte(u16 port);
-extern void _disable_irq(int irq_no);
+extern int  _disable_irq(int irq_no);
 extern void _enable_irq(int irq_no);
 extern void _disable_int();
 extern void _enable_int();
+extern u32  _save_flags_cli();
+extern void _restore_flags(u32 flags);
 #endif

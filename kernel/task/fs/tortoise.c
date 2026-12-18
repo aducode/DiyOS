@@ -9,6 +9,7 @@
 #include "hd.h"
 #include "syscall.h"
 #include "assert.h"
+#include "string.h"
 #include "tortoise.h"
 
 /**
@@ -104,11 +105,15 @@ void init_tortoise_fs(int dev)
 	msg.DEVICE = MINOR(ROOT_DEV);
 	assert(dd_map[MAJOR(ROOT_DEV)].driver_pid != INVALID_DRIVER);
 	send_recv(BOTH, dd_map[MAJOR(ROOT_DEV)].driver_pid, &msg);
-	//打开后创建文件系统
-	fmtfs();
-	//load super block of ROOT
+	// 先读取超级块；仅在尚未格式化时执行 fmtfs()，以支持持久化
 	read_super_block(ROOT_DEV);
-	sb=get_super_block(ROOT_DEV);
+	sb = get_super_block(ROOT_DEV);
+	if (sb->magic != MAGIC_V1) {
+		sb->sb_dev = NO_DEV;
+		fmtfs();
+		read_super_block(ROOT_DEV);
+		sb = get_super_block(ROOT_DEV);
+	}
 	assert(sb->magic == MAGIC_V1);
 }
 

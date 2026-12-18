@@ -30,7 +30,7 @@ extern struct task user_proc_table[];
 extern char task_stack[];
 
 //extern int ticks;
-extern long long ticks;
+extern volatile long long ticks;
 
 //sys_call
 extern system_call sys_call_table[];
@@ -51,11 +51,11 @@ extern struct inode *root_inode;
 extern struct file_desc f_desc_table[];
 extern struct inode inode_table[];
 
-extern int key_pressed;
+extern volatile int key_pressed;
 
 //粗粒度的不可重入锁，全局内核锁
 //只提供给内核级进程(TASK)使用
 //进程内调用lock_kernel之后独占CPU时间片
-extern int kernel_lock;
+extern volatile int kernel_lock;
 #endif
 #endif

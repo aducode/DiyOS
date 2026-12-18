@@ -1,7 +1,16 @@
 #include "type.h"
 #include "klib.h"
+#include "string.h"
 #include "syscall.h"
 #include "assert.h"
+
+/**
+ * 重置消息
+ */
+void reset_msg(struct message *p_msg)
+{
+	memset(p_msg, 0, sizeof(struct message));
+}
 /*send_recv ipc
  * 暴露给ring1-3的系统调用是sendrec，这个函数对sendrec做了进一步封装
  */
