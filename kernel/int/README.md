@@ -1,14 +1,10 @@
-异常&硬件中断响应函数,负责与硬件进行交互
-* clock.c	时钟中断
-* keyboard.c	键盘中断
-* console.c	输出控制台
-* interrupt.c	异常中断处理函数，和默认的硬件中断处理函数 
-* console.c	控制台，直接处理显存
-* hd.c		硬盘中断
-* floppy.c  软盘中断(in dev)
+# 异常与硬件中断处理
 
-keyboard.c中维护一个键盘扫描码(scan code)缓存，与tty进程交互，tty在每个cpu时间片调用keyboard.c的keyboard_read方法解析scan code成系统定义的key，然后再给对应console输出到屏幕（因为键盘中断相对于时钟中断发生的频率要小很多，所以这个scan code buffer只设置成32byte）
+* `interrupt.c`：CPU 异常处理函数（输出到 VGA 并同步镜像至 COM1 串口）与默认 IRQ 处理函数。
+* `clock.c`：8253/8254 PIT 100Hz（10ms）时钟初始化与 `clock_handler`（支持重入保护 `k_reenter != 0`、64 位 `ticks` 原子读以及事件驱动唤醒 `TASK_SYS`）。
+* `console.c`：VGA 文本模式控制台（3 控制台、滚屏、光标控制）及 COM1（`0x3F8`）串口初始化与字符镜像。
+* `keyboard.c`：PS/2 键盘中断、扫描码环形缓冲区与键位映射。
+* `hd.c`：IDE 硬盘 IRQ14 中断、分区表读取与 LBA28 扇区读写。
+* `floppy.c`：软盘控制器中断与操作（开发中）。
 
-
-键盘scan code参考：
-http://www.win.tue.nl/~aeb/linux/kbd/scancodes-1.html
+键盘扫描码参考：http://www.win.tue.nl/~aeb/linux/kbd/scancodes-1.html
